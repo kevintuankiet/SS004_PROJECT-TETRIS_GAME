@@ -302,11 +302,13 @@ static time_t gameEndTime   = 0;
 static bool   timerStarted  = false;
 
 void gotoXY(int col, int row) {
+    // TODO: Đưa con trỏ về tọa độ (col, row)
     COORD pos = { (SHORT)col, (SHORT)row };
     SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), pos);
 }
 
 void hideCursor() {
+    // TODO: Ẩn con trỏ nhấp nháy trên Console
     HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
     CONSOLE_CURSOR_INFO info;
     GetConsoleCursorInfo(hOut, &info);
@@ -366,6 +368,7 @@ static int getColor(char c) {
 }
 
 void draw() {
+    // TODO: Xử lý khối [Hiển thị màn hình] ở đầu Game Loop
     HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
 
     gotoXY(0, 0);   // thay system("cls") -> không nháy
@@ -388,6 +391,7 @@ void draw() {
 }
 
 void drawGameOver() {
+    // TODO: Xử lý khối [Hiển thị] ở nhánh Game Over
     HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
 
     draw();   // isGameOver = true nên timer đã đóng băng
