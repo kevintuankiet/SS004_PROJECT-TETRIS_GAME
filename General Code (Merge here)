@@ -451,11 +451,11 @@ void drawGameOver() {
     SetConsoleTextAttribute(hOut, 12);
     gotoXY(col, row);     cout << "+--------------------+";
     gotoXY(col, row + 1); cout << "|     GAME  OVER     |";
-    gotoXY(col, row + 2); cout << "|   Time : " << buf << "    |";
+    gotoXY(col, row + 2); cout << "|   Time : " << buf << "     |";
     gotoXY(col, row + 3); cout << "|   Score: " << score;
     // đệm khoảng trắng cho khung thẳng hàng
     int len = to_string(score).length();
-    for (int k = 0; k < 11 - len; k++) cout << ' ';
+    for (int k = 0; k < 10 - len; k++) cout << ' ';
     cout << "|";
     gotoXY(col, row + 4); cout << "+--------------------+";
 
