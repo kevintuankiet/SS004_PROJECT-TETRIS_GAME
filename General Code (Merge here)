@@ -383,6 +383,11 @@ static void formatTime(int totalSec, char* buf) {
     sprintf(buf, "%02d:%02d", totalSec / 60, totalSec % 60);
 }
 
+// Cap do tang theo diem: cu 500 diem len 1 cap
+int getLevel() {
+    return score / 500 + 1;
+}
+
 // Panel thông tin bên phải bàn chơi: thời gian, điểm, combo
 void drawInfoPanel() {
     HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -449,19 +454,22 @@ void drawGameOver() {
     int row = H / 2 - 2;
     int col = 2;
     SetConsoleTextAttribute(hOut, 12);
-    gotoXY(col, row);     cout << "+--------------------+";
-    gotoXY(col, row + 1); cout << "|     GAME  OVER     |";
-    gotoXY(col, row + 2); cout << "|   Time : " << buf << "     |";
-    gotoXY(col, row + 3); cout << "|   Score: " << score;
+    gotoXY(col, row);     cout << "  " << "+--------------------+";
+    gotoXY(col, row + 1); cout << "  " << "|     GAME  OVER     |";
+    gotoXY(col, row + 2); cout << "  " << "|   Time : " << buf << "     |";
+    gotoXY(col, row + 3); cout << "  " << "|   Score: " << score;
     // đệm khoảng trắng cho khung thẳng hàng
     int len = to_string(score).length();
     for (int k = 0; k < 10 - len; k++) cout << ' ';
     cout << "|";
-    gotoXY(col, row + 4); cout << "+--------------------+";
+    gotoXY(col, row + 4); cout << "  " << "+--------------------+";
 
     SetConsoleTextAttribute(hOut, 7);
     gotoXY(0, H + 3);
     cout << " Nhan phim bat ky de thoat..." << endl;
+    // Doi 0.5s va xoa phim con trong bo dem de khong thoat ngay
+    Sleep(500);
+    while (_kbhit()) _getch();
     _getch();
 }
 
@@ -498,6 +506,7 @@ void runGameLoop() {
         handlePlayerInput();
 
         if (isGameOver) {
+            block2Board();
             break;
         }
         if (isPaused) {
@@ -513,6 +522,10 @@ void runGameLoop() {
         }
         else {
             // Bước 4: Kiểm tra thời gian tự động rơi
+             // Toc do roi tang theo cap do (toi thieu 100ms)
+            int fallInterval = 500 - (getLevel() - 1) * 40;
+            if (fallInterval < 100) fallInterval = 100;
+
             DWORD currentTime = GetTickCount();
 
             if (currentTime - lastFallTime >= FALL_INTERVAL) {
