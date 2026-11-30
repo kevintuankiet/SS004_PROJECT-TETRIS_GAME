@@ -34,4 +34,3 @@ https://lucid.app/lucidspark/e8a1c5b6-daa8-490e-b0ba-abc37513d8ef/edit?viewport_
 
 - Theo dõi thời gian: Đếm và hiển thị thời gian diễn ra ván chơi.
 
-- Cất khối tạm thời (Hold Piece): Cho phép người chơi cất giữ tạm thời khối đang xuất hiện vào kho lưu trữ hữu hạn (có giới hạn số lần sử dụng) để lấy ra dùng khi cần thiết.
