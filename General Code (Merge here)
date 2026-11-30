@@ -20,6 +20,12 @@ int score = 0; // Diem so cua nguoi choi
 int comboCount = -1;
 bool hardDropRequested = false;
 bool isPaused = false;
+const int HOLD_SLOTS = 3;                 // Kho chứa tối đa 3 khối
+const int HOLD_LIMIT = 5;                 // Tổng số lần được dùng kho trong 1 ván
+int  holdStore[HOLD_SLOTS] = {-1, -1, -1}; // -1 = ô trống, 0..6 = loại khối
+int  holdUsesLeft = HOLD_LIMIT;
+bool canUseHold = true;                   // Mỗi khối rơi chỉ thao tác kho 1 lần
+const char BLOCK_NAMES[] = "IOTSZJL";     // Tên khối để hiển thị
 const char BASE_BLOCKS[7][4][4] = {
     {{' ','I',' ',' '}, {' ','I',' ',' '}, {' ','I',' ',' '}, {' ','I',' ',' '}}, // Khối I
     {{' ',' ',' ',' '}, {' ','O','O',' '}, {' ','O','O',' '}, {' ',' ',' ',' '}}, // Khối O
@@ -40,6 +46,10 @@ void getRotatedShape(char nextShape[4][4]);
 void hardDrop();
 bool handlePlayerInput();
 
+void loadBlock(int index);
+void storeBlock();
+void takeFromStore(int slot);
+
 void block2Board();
 void boardDelBlock();
 void removeLine();
@@ -48,8 +58,13 @@ void gotoXY(int col, int row);
 void hideCursor();
 void draw();
 void drawGameOver();
+void drawHoldStore();
+int getColor(char c);
 
 void runGameLoop();
+
+
+
 
 // =====================================================================
 // KHU VỰC CODE CỦA HƯNG (Khởi tạo, Sinh khối, Va chạm)
@@ -63,36 +78,60 @@ void initBoard() {
     isGameOver = false;
 }
 
+// Đặt khối loại "index" lên đỉnh bảng
+void loadBlock(int index) {
+    b = index;
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++)
+            currentBlock[i][j] = BASE_BLOCKS[b][i][j];
+
+    x = (W - 4) / 2;
+    y = 1;
+
+    if (!canMove(0, 0, currentBlock)) {
+        isGameOver = true;
+    }
+}
+
 void spawnBlock() {
-    // TODO: Sinh khối ngẫu nhiên
     static bool seeded = false;
     if (!seeded) {
         srand(time(0));
         seeded = true;
     }
-    
-    // Xác định khối hiện tại
-    if (nextBlockIndex == -1) 
-        b = rand() % 7;
-    else 
-        b = nextBlockIndex;
-    
-    for (int i = 0; i < 4; i++) {
-        for (int j = 0; j < 4; j++) {
-            currentBlock[i][j] = BASE_BLOCKS[b][i][j];
-        }
-    }
-    // Đặt khối ở phía trên, giữa bảng
-    x = (W - 4) / 2;
-    y = 1;
-    
-    // Kiểm tra vị trí
-    if (!canMove(0, 0, currentBlock)) {
-        isGameOver = true;
-    }
-    
-    // Sinh khối tiếp theo
+
+    int index = (nextBlockIndex == -1) ? rand() % 7 : nextBlockIndex;
+    loadBlock(index);
+
     nextBlockIndex = rand() % 7;
+}
+
+// Phím H: cất khối đang rơi vào ô trống đầu tiên của kho
+void storeBlock() {
+    if (!canUseHold || holdUsesLeft <= 0) return;
+
+    int slot = -1;
+    for (int i = 0; i < HOLD_SLOTS; i++) {
+        if (holdStore[i] == -1) { slot = i; break; }
+    }
+    if (slot == -1) return;            // Kho đã đầy
+
+    holdStore[slot] = b;
+    holdUsesLeft--;
+    canUseHold = false;
+    spawnBlock();                      // Lấy khối kế tiếp
+}
+
+// Phím 1..3: lấy khối ở ô "slot" ra dùng, khối đang rơi nằm lại vào ô đó
+void takeFromStore(int slot) {
+    if (!canUseHold || holdUsesLeft <= 0) return;
+    if (slot < 0 || slot >= HOLD_SLOTS || holdStore[slot] == -1) return;
+
+    int tmp = holdStore[slot];
+    holdStore[slot] = b;
+    holdUsesLeft--;
+    canUseHold = false;
+    loadBlock(tmp);
 }
 
 bool canMove(int dx, int dy, const char shape[4][4]) {
@@ -119,12 +158,25 @@ bool canMove(int dx, int dy, const char shape[4][4]) {
 void drawNextBlock() {
     if (nextBlockIndex < 0) return;
 
-    cout << "\nNEXT BLOCK:\n";
+    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+    int col = W * 2 + 3;          // cùng cột với TIME / SCORE / COMBO
+
+    SetConsoleTextAttribute(hOut, 7);
+    gotoXY(col, 8);
+    cout << "NEXT:";
+
     for (int i = 0; i < 4; i++) {
+        gotoXY(col, 9 + i);
         for (int j = 0; j < 4; j++) {
-            cout << BASE_BLOCKS[nextBlockIndex][i][j];
+            char c = BASE_BLOCKS[nextBlockIndex][i][j];
+            if (c == ' ') {
+                cout << "  ";
+            } else {
+                SetConsoleTextAttribute(hOut, getColor(c));
+                cout << "[]";
+            }
         }
-        cout << endl;
+        SetConsoleTextAttribute(hOut, 7);
     }
 }
 
@@ -158,7 +210,7 @@ bool handlePlayerInput() {
     // TODO: Player có nhấn phím không? -> Di chuyển hay Xoay hay Chạm đáy? Cập nhật hình dạng mới, tọa độ mới.
     if (!kbhit())    return false;
     int key = getch();
-    if(key == 224 || key == -32)
+    if(key == 224 || key == -32 || key == 0)
     {   
         key = getch();
         switch (key)
@@ -227,6 +279,13 @@ bool handlePlayerInput() {
             case 'p':
             case 'P':
                 isPaused = true;
+                break;
+            //hold block
+            case 'c': case 'C':
+                storeBlock();
+                break;
+            case '1': case '2': case '3':
+                takeFromStore(key - '1');
                 break;
             default: 
                 return false;
@@ -317,6 +376,7 @@ void removeLine() {
             i++; // Kiem tra lai hang i vua don xuong (truong hop an nhieu hang)
             draw();
             Sleep(200);
+            while (_kbhit()) _getch();
         }
     }
 
@@ -402,10 +462,64 @@ void drawInfoPanel() {
     SetConsoleTextAttribute(hOut, 13);
     gotoXY(col, 6); cout << "COMBO: " << (comboCount < 0 ? 0 : comboCount + 1) << "     ";
     SetConsoleTextAttribute(hOut, 7);
+    drawNextBlock(); 
+    drawHoldStore(); 
 }
 
+void drawHoldStore() {
+    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+    int col = W * 2 + 3;
+    int row = 12; // Bắt đầu từ dòng 12 để vừa khít chiều cao bàn chơi (H = 20)
+
+    SetConsoleTextAttribute(hOut, 7);
+    gotoXY(col, row);
+    cout << "KHO (C/H: cat, 1-3: lay)       ";
+
+    for (int s = 0; s < HOLD_SLOTS; s++) {
+        int slotCol = col + s * 11; // Mỗi ô rộng 10 ký tự + 1 khoảng trắng
+
+        // Viền trên kèm số thứ tự ô
+        SetConsoleTextAttribute(hOut, 8);
+        gotoXY(slotCol, row + 1);
+        cout << "+--[" << s + 1 << "]---+";
+
+        int blockIdx = holdStore[s];
+
+        // Vẽ lưới 4x4 của khối
+        for (int i = 0; i < 4; i++) {
+            gotoXY(slotCol, row + 2 + i);
+            SetConsoleTextAttribute(hOut, 8);
+            cout << "|";
+
+            for (int j = 0; j < 4; j++) {
+                if (blockIdx != -1 && BASE_BLOCKS[blockIdx][i][j] != ' ') {
+                    char c = BASE_BLOCKS[blockIdx][i][j];
+                    SetConsoleTextAttribute(hOut, getColor(c));
+                    cout << "[]";
+                } else {
+                    SetConsoleTextAttribute(hOut, 7);
+                    cout << "  "; // Xóa sạch vết của khối cũ
+                }
+            }
+
+            SetConsoleTextAttribute(hOut, 8);
+            cout << "|";
+        }
+
+        // Viền dưới
+        SetConsoleTextAttribute(hOut, 8);
+        gotoXY(slotCol, row + 6);
+        cout << "+--------+";
+    }
+
+    // Hiển thị số lượt còn lại ở dưới cùng
+    gotoXY(col, row + 7);
+    SetConsoleTextAttribute(hOut, (canUseHold && holdUsesLeft > 0) ? 10 : 12);
+    cout << "Luot con lai: " << holdUsesLeft << "   ";
+    SetConsoleTextAttribute(hOut, 7);
+}
 // ---------- VẼ MÀN HÌNH ----------
-static int getColor(char c) {
+int getColor(char c) {
     switch (c) {
         case 'I': return 11;
         case 'O': return 14;
@@ -437,7 +551,7 @@ void draw() {
     }
 
     SetConsoleTextAttribute(hOut, 7);
-    cout << "\n A/D: Trai/Phai   W: Xoay   S: Xuong   Space: Tha nhanh   Q: Thoat   " << endl;
+    cout << "\n A/D: Trai/Phai  W: Xoay  S: Xuong  Space: Tha nhanh  C: Cat  1-3: Lay  P: Dung  Q: Thoat  " << endl;
 
     drawInfoPanel();
 }
@@ -528,7 +642,7 @@ void runGameLoop() {
 
             DWORD currentTime = GetTickCount();
 
-            if (currentTime - lastFallTime >= FALL_INTERVAL) {
+            if (currentTime - lastFallTime >= fallInterval) {
 
                 if (canMove(0, 1, currentBlock)) {
                     ++y;
@@ -552,6 +666,7 @@ void runGameLoop() {
 
             // Sinh khối tiếp theo
             spawnBlock();
+            canUseHold = true;
 
             // Reset thời gian rơi cho khối mới
             lastFallTime = GetTickCount();
