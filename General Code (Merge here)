@@ -236,24 +236,39 @@ bool handlePlayerInput() {
 }
 
 void pauseGame() {
-    cout << "\n";
-    cout << "====================\n";
-    cout << "     GAME PAUSED    \n";
-    cout << " Press P to continue\n";
-    cout << "====================\n";
+    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+
+    int row = H / 2 - 2;
+    int col = 2;
+    SetConsoleTextAttribute(hOut, 2); 
+    gotoXY(col, row);     cout << "  " << "+--------------------+";
+    gotoXY(col, row + 1); cout << "  " << "|    GAME PAUSED     |";
+    gotoXY(col, row + 2); cout << "  " << "| Press p to continue|";
+    gotoXY(col, row + 3); cout << "  " << "+--------------------+";
+
+    SetConsoleTextAttribute(hOut, 7);
+    gotoXY(0, H + 3);
+
+    // Đợi 0.3s và xóa phím thừa trong bộ đệm để tránh tự thoát pause ngay lập tức
+    Sleep(300);
+    while (_kbhit()) _getch();
 
     while (true) {
-        if (kbhit()) {
-            int key = getch();
-
-            if (key == 'p' || key == 'P') {
+        if (_kbhit()) 
+        {
+            int key = _getch();
+            if (key == 'p' || key == 'P')
                 break;
-            }
         }
-
         Sleep(10);
     }
+
+    // Xóa dòng thông báo phía dưới và vẽ lại màn hình chơi để xóa khung Pause
+    gotoXY(0, H + 3);
+    cout << "                              ";
+    draw();
 }
+
 
 
 // =====================================================================
