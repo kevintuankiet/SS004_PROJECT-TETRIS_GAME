@@ -1,1 +1,214 @@
+#define NOMINMAX
+#include <windows.h>
+#include <conio.h>
 
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <deque>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <memory>
+#include <random>
+#include <string>
+#include <thread>
+#include <vector>
+
+using Shape = std::vector<std::vector<int>>;
+
+struct Cell {
+    int x;
+    int y;
+};
+
+enum class Color {
+    None = 0, Cyan, Blue, Orange, Yellow, Green, Purple, Red
+};
+
+// 4 trang thai chinh cua game: Menu -> Dang choi <-> Tam dung -> Thua
+enum class GameState {
+    MENU, PLAYING, PAUSED, GAME_OVER
+};
+// ============================================================================
+// 1. TETROMINO: Lop cha truu tuong va 7 loai khoi gach (I, J, L, O, S, T, Z)
+// ============================================================================
+class Tetromino {
+protected:
+    Shape shape; // Ma tran 0/1 bieu dien hinh dang khoi
+
+private:
+    int x = 0;   // Toa do goc tren-trai cua khoi tren bang
+    int y = 0;
+
+public:
+    virtual ~Tetromino() = default;
+
+    void move(int dx, int dy) {
+        x += dx;
+        y += dy;
+    }
+
+    void setPosition(int newX, int newY) {
+        x = newX;
+        y = newY;
+    }
+
+    int getX() const { return x; }
+    int getY() const { return y; }
+    int getSize() const { return (int)shape.size(); }
+    const Shape& getShape() const { return shape; }
+
+    // Xoay ma tran 90 do theo chieu kim dong ho
+    void rotateClockwise() {
+        int n = getSize();
+        Shape temp(n, std::vector<int>(n, 0));
+        for (int r = 0; r < n; r++) {
+            for (int c = 0; c < n; c++) {
+                temp[r][c] = shape[n - 1 - c][r];
+            }
+        }
+        shape = temp;
+    }
+
+    // Quy doi cac o co gia tri 1 trong ma tran sang toa do that tren bang 10x20
+    std::vector<Cell> getCells() const {
+        std::vector<Cell> list;
+        int n = getSize();
+        for (int r = 0; r < n; r++) {
+            for (int c = 0; c < n; c++) {
+                if (shape[r][c] != 0) {
+                    list.push_back({x + c, y + r});
+                }
+            }
+        }
+        return list;
+    }
+
+    // Cac ham thuan ao bat buoc 7 lop con phai tu dinh nghia (Da hinh)
+    virtual void initShape() = 0;
+    virtual Color getColor() const = 0;
+    virtual std::unique_ptr<Tetromino> copy() const = 0; // Dung de tao bong mo (ghost) va giu khoi (hold)
+};
+
+class IPiece : public Tetromino {
+public:
+    IPiece() { initShape(); }
+    void initShape() override {
+        shape = {
+            {0, 0, 0, 0},
+            {1, 1, 1, 1},
+            {0, 0, 0, 0},
+            {0, 0, 0, 0}
+        };
+    }
+    Color getColor() const override { return Color::Cyan; }
+    std::unique_ptr<Tetromino> copy() const override {
+        return std::make_unique<IPiece>(*this);
+    }
+};
+
+class JPiece : public Tetromino {
+public:
+    JPiece() { initShape(); }
+    void initShape() override {
+        shape = {
+            {1, 0, 0},
+            {1, 1, 1},
+            {0, 0, 0}
+        };
+    }
+    Color getColor() const override { return Color::Blue; }
+    std::unique_ptr<Tetromino> copy() const override {
+        return std::make_unique<JPiece>(*this);
+    }
+};
+
+class LPiece : public Tetromino {
+public:
+    LPiece() { initShape(); }
+    void initShape() override {
+        shape = {
+            {0, 0, 1},
+            {1, 1, 1},
+            {0, 0, 0}
+        };
+    }
+    Color getColor() const override { return Color::Orange; }
+    std::unique_ptr<Tetromino> copy() const override {
+        return std::make_unique<LPiece>(*this);
+    }
+};
+
+class OPiece : public Tetromino {
+public:
+    OPiece() { initShape(); }
+    void initShape() override {
+        shape = {
+            {1, 1},
+            {1, 1}
+        };
+    }
+    Color getColor() const override { return Color::Yellow; }
+    std::unique_ptr<Tetromino> copy() const override {
+        return std::make_unique<OPiece>(*this);
+    }
+};
+
+class SPiece : public Tetromino {
+public:
+    SPiece() { initShape(); }
+    void initShape() override {
+        shape = {
+            {0, 1, 1},
+            {1, 1, 0},
+            {0, 0, 0}
+        };
+    }
+    Color getColor() const override { return Color::Green; }
+    std::unique_ptr<Tetromino> copy() const override {
+        return std::make_unique<SPiece>(*this);
+    }
+};
+
+class TPiece : public Tetromino {
+public:
+    TPiece() { initShape(); }
+    void initShape() override {
+        shape = {
+            {0, 1, 0},
+            {1, 1, 1},
+            {0, 0, 0}
+        };
+    }
+    Color getColor() const override { return Color::Purple; }
+    std::unique_ptr<Tetromino> copy() const override {
+        return std::make_unique<TPiece>(*this);
+    }
+};
+
+class ZPiece : public Tetromino {
+public:
+    ZPiece() { initShape(); }
+    void initShape() override {
+        shape = {
+            {1, 1, 0},
+            {0, 1, 1},
+            {0, 0, 0}
+        };
+    }
+    Color getColor() const override { return Color::Red; }
+    std::unique_ptr<Tetromino> copy() const override {
+        return std::make_unique<ZPiece>(*this);
+    }
+};
+
+
+// ============================================================================
+// 8. HAM MAIN: Diem bat dau cua chuong trinh
+// ============================================================================
+int main() {
+    Game game;  // Khoi tao bang, diem, bo sinh khoi, ban phim va man hinh
+    game.run(); // Bat dau vong lap chinh (Menu -> Choi -> Thoat)
+    return 0;
+}
