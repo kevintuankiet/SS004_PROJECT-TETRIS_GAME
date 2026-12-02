@@ -3,8 +3,19 @@
 #include <ctime>
 #include <windows.h>
 #include <cstdlib>
+#include <fstream>
+#include <vector>
+#include <string>
+#include <algorithm>
 
 using namespace std;
+
+struct PlayerRecord {
+    string name;
+    int score;
+};
+
+void saveAndShowLeaderboard(int finalScore);
 
 #define H 20
 #define W 15
@@ -416,9 +427,78 @@ void removeLine() {
         comboCount = -1;
     }
 }
+bool compareRecords(const PlayerRecord& a, const PlayerRecord& b) {
+    return a.score > b.score;
+}
+
+void saveAndShowLeaderboard(int finalScore) {
+    vector<PlayerRecord> records;
+    const string FILENAME = "leaderboard.txt";
+
+    ifstream inFile(FILENAME);
+    if (inFile.is_open()) {
+        string line;
+        while (getline(inFile, line)) {
+            size_t sepPos = line.find('|');
+            if (sepPos != string::npos) {
+                PlayerRecord temp;
+                temp.name = line.substr(0, sepPos);
+                temp.score = stoi(line.substr(sepPos + 1));
+                records.push_back(temp);
+            }
+        }
+        inFile.close();
+    }
+
+    while (_kbhit()) _getch();
+    FlushConsoleInputBuffer(GetStdHandle(STD_INPUT_HANDLE));
+
+    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+    gotoXY(0, H + 4);
+    SetConsoleTextAttribute(hOut, 14);
+    cout << "=========================================\n";
+    cout << "Nhap ten cua ban de luu Top 5: ";
+
+    CONSOLE_CURSOR_INFO info;
+    GetConsoleCursorInfo(hOut, &info);
+    info.bVisible = TRUE;
+    SetConsoleCursorInfo(hOut, &info);
+
+    SetConsoleTextAttribute(hOut, 7);
+    string playerName;
+    getline(cin, playerName);
+    if (playerName.empty()) playerName = "Player";
+    replace(playerName.begin(), playerName.end(), '|', ' ');
+
+    info.bVisible = FALSE;
+    SetConsoleCursorInfo(hOut, &info);
+
+    records.push_back({playerName, finalScore});
+
+    sort(records.begin(), records.end(), compareRecords);
+    if (records.size() > 5) records.resize(5);
+
+    ofstream outFile(FILENAME);
+    if (outFile.is_open()) {
+        for (const auto& rec : records) {
+            outFile << rec.name << "|" << rec.score << "\n";
+        }
+        outFile.close();
+    }
+
+    SetConsoleTextAttribute(hOut, 11);
+    cout << "\n========= BANG XEP HANG TOP 5 =========\n";
+    for (size_t i = 0; i < records.size(); i++) {
+        cout << "  #" << i + 1 << " | " << records[i].name
+             << " : " << records[i].score << " diem\n";
+    }
+    cout << "=======================================\n";
+    SetConsoleTextAttribute(hOut, 7);
+}
 // =====================================================================
 // KHU VỰC CODE CỦA ĐỨC (Hiển thị màn hình & Chống nháy)
 // =====================================================================
+
 static time_t gameStartTime = 0;
 static time_t gameEndTime   = 0;
 static bool   timerStarted  = false;
@@ -595,7 +675,7 @@ void drawGameOver() {
 
     SetConsoleTextAttribute(hOut, 7);
     gotoXY(0, H + 3);
-    cout << " Press any key to exit..." << endl;
+    cout << " Nhan phim bat ky de luu diem..." << endl;
     // Doi 0.5s va xoa phim con trong bo dem de khong thoat ngay
     Sleep(500);
     while (_kbhit()) _getch();
@@ -615,6 +695,7 @@ void runGameLoop() {
 
     if (isGameOver) {
         drawGameOver();
+        saveAndShowLeaderboard(score);
         return;
     }
 
@@ -703,6 +784,7 @@ void runGameLoop() {
 
     // Khi trò chơi kết thúc
     drawGameOver();
+    saveAndShowLeaderboard(score);
 }
 
 int main() {
@@ -722,6 +804,6 @@ int main() {
 
     // Bắt đầu trò chơi
     runGameLoop();
-
+    system("pause");
     return 0;
 }
