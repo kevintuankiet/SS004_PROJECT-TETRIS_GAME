@@ -203,6 +203,81 @@ public:
     }
 };
 
+// ============================================================================
+// 2. BOARD: Quan ly luoi 10x20, kiem tra va cham, khoa khoi va xoa hang day
+// ============================================================================
+class Board {
+public:
+    static const int WIDTH = 10;
+    static const int HEIGHT = 20;
+
+private:
+    std::vector<std::vector<int>> grid; // 0 = o trong, >0 = ma mau cua khoi da khoa
+
+public:
+    Board() {
+        reset();
+    }
+
+    void reset() {
+        grid.assign(HEIGHT, std::vector<int>(WIDTH, 0));
+    }
+
+    int getCell(int x, int y) const {
+        return grid[y][x];
+    }
+
+    // Kiem tra khoi co nam gon trong bang va khong de len cac o da khoa hay khong
+    bool isValidPosition(const Tetromino& piece) const {
+        for (const Cell& c : piece.getCells()) {
+            if (c.x < 0 || c.x >= WIDTH || c.y < 0 || c.y >= HEIGHT) {
+                return false;
+            }
+            if (grid[c.y][c.x] != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Ghi mau cua khoi vao mang grid khi khoi cham day
+    void lockPiece(const Tetromino& piece) {
+        int colorCode = (int)piece.getColor();
+        for (const Cell& c : piece.getCells()) {
+            if (c.y >= 0 && c.y < HEIGHT && c.x >= 0 && c.x < WIDTH) {
+                grid[c.y][c.x] = colorCode;
+            }
+        }
+    }
+
+    bool isRowFull(int row) const {
+        for (int x = 0; x < WIDTH; x++) {
+            if (grid[row][x] == 0) return false;
+        }
+        return true;
+    }
+
+    // Quet tu tren xuong, bo qua hang day va chen hang trong moi len dau bang
+    int clearFullLines() {
+        std::vector<std::vector<int>> newGrid;
+        int cleared = 0;
+
+        for (int r = 0; r < HEIGHT; r++) {
+            if (isRowFull(r)) {
+                cleared++;
+            } else {
+                newGrid.push_back(grid[r]);
+            }
+        }
+
+        std::vector<std::vector<int>> topRows(cleared, std::vector<int>(WIDTH, 0));
+        topRows.insert(topRows.end(), newGrid.begin(), newGrid.end());
+        grid = topRows;
+
+        return cleared;
+    }
+};
+
 
 // ============================================================================
 // 8. HAM MAIN: Diem bat dau cua chuong trinh
