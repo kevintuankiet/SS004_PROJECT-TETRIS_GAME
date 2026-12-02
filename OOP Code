@@ -280,6 +280,94 @@ public:
 
 
 // ============================================================================
+// 4. HIGH SCORE & SCORE MANAGER: Luu file diem cao, tinh diem va toc do roi
+// ============================================================================
+class HighScoreStorage {
+private:
+    std::string filePath;
+
+public:
+    HighScoreStorage(std::string path = "highscore.txt") : filePath(path) {}
+
+    int load() const {
+        std::ifstream fin(filePath);
+        int val = 0;
+        if (fin >> val) {
+            return val;
+        }
+        return 0;
+    }
+
+    void save(int score) const {
+        std::ofstream fout(filePath);
+        if (fout) {
+            fout << score;
+        }
+    }
+};
+
+class ScoreManager {
+private:
+    int score = 0;
+    int level = 1;
+    int totalLines = 0;
+    int highScore = 0;
+    HighScoreStorage storage;
+
+public:
+    ScoreManager() {
+        highScore = storage.load(); // Doc diem cao nhat ngay khi khoi tao game
+    }
+
+    void reset() {
+        score = 0;
+        level = 1;
+        totalLines = 0;
+    }
+
+    // Cong diem khi xoa 1/2/3/4 hang va tang level sau moi 10 hang
+    void addLineScore(int lines) {
+        int points[5] = {0, 100, 300, 500, 800};
+        if (lines < 1 || lines > 4) return;
+
+        score += points[lines] * level;
+        totalLines += lines;
+        level = totalLines / 10 + 1;
+    }
+
+    void addDropScore(int cells) {
+        score += cells;
+    }
+
+    // Thoi gian roi tu do (ms): level cang cao, khoi roi cang nhanh (toi da 80ms)
+    int getFallDelay() const {
+        return std::max(80, 800 - (level - 1) * 70);
+    }
+
+    void saveIfHighScore() {
+        if (score > highScore) {
+            highScore = score;
+            storage.save(highScore);
+        }
+    }
+
+    int getScore() const { return score; }
+    int getLevel() const { return level; }
+    int getTotalLines() const { return totalLines; }
+    int getHighScore() const { return highScore; }
+};
+
+class Game;
+
+enum Key {
+    KEY_NONE = -1,
+    KEY_UP = 1001,
+    KEY_DOWN,
+    KEY_LEFT,
+    KEY_RIGHT
+};
+
+// ============================================================================
 // 8. HAM MAIN: Diem bat dau cua chuong trinh
 // ============================================================================
 int main() {
