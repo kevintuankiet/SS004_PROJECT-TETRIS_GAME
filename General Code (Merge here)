@@ -568,7 +568,7 @@ void drawHoldStore() {
 
     SetConsoleTextAttribute(hOut, 7);
     gotoXY(col, row);
-    cout << "KHO (C/H: cat, 1-3: lay)       ";
+    cout << "HOLD (C/H: Store, 1-3: Take)   ";
 
     for (int s = 0; s < HOLD_SLOTS; s++) {
         int slotCol = col + s * 11; // Mỗi ô rộng 10 ký tự + 1 khoảng trắng
@@ -610,7 +610,7 @@ void drawHoldStore() {
     // Hiển thị số lượt còn lại ở dưới cùng
     gotoXY(col, row + 7);
     SetConsoleTextAttribute(hOut, (canUseHold && holdUsesLeft > 0) ? 10 : 12);
-    cout << "Luot con lai: " << holdUsesLeft << "   ";
+    cout << "Uses left: " << holdUsesLeft << "      ";
     SetConsoleTextAttribute(hOut, 7);
 }
 // ---------- VẼ MÀN HÌNH ----------
@@ -646,7 +646,7 @@ void draw() {
     }
 
     SetConsoleTextAttribute(hOut, 7);
-    cout << "\n A/D: Trai/Phai  W: Xoay  S: Xuong  Space: Tha nhanh  C: Cat  1-3: Lay  P: Dung  Q: Thoat  " << endl;
+    cout << "\n A/D: Left/Right  W: Rotate  S: Down  Space: Hard Drop  C: Hold  1-3: Take  P: Pause  Q: Quit  " << endl;
 
     drawInfoPanel();
 }
