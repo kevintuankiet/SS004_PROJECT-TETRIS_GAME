@@ -18,8 +18,8 @@ int b;                              // Chỉ số loại khối hiện tại (0 
 int x, y;                           // Tọa độ (cột x, hàng y) góc trên-trái của khối 4x4 đang rơi
 char currentBlock[4][4];            // Ma trận 4x4 lưu hình dạng hiện tại của khối đang rơi (hỗ trợ xoay)
 bool isGameOver = false;            // Trạng thái kết thúc trò chơi
-int score = 0; // Diem so cua nguoi choi
-int comboCount = -1;
+int score = 0;                      // Điểm số của người chơi
+int comboCount = -1;                // Đếm chuỗi combo
 bool hardDropRequested = false;
 
 const char BASE_BLOCKS[7][4][4] = {
@@ -30,6 +30,11 @@ const char BASE_BLOCKS[7][4][4] = {
     {{' ',' ',' ',' '}, {'Z','Z',' ',' '}, {' ','Z','Z',' '}, {' ',' ',' ',' '}}, // Khối Z
     {{' ',' ',' ',' '}, {'J',' ',' ',' '}, {'J','J','J',' '}, {' ',' ',' ',' '}}, // Khối J
     {{' ',' ',' ',' '}, {' ',' ','L',' '}, {'L','L','L',' '}, {' ',' ',' ',' '}}  // Khối L
+};
+
+struct PlayerRecord {
+    string name;
+    int score;
 };
 
 // --- KHAI BÁO NGUYÊN MẪU HÀM (PROTOTYPES) ---
@@ -44,6 +49,7 @@ bool handlePlayerInput();
 void block2Board();
 void boardDelBlock();
 void removeLine();
+void saveAndShowLeaderboard(int finalScore);
 
 void gotoXY(int col, int row);
 void hideCursor();
@@ -51,30 +57,22 @@ void draw();
 void drawGameOver();
 
 void runGameLoop();
-struct PlayerRecord {
-    string name;
-    int score;
-};
 
-// Prototypes cho chức năng xếp hạng của Khang
-void saveAndShowLeaderboard(int finalScore);
 // =====================================================================
 // KHU VỰC CODE CỦA HƯNG (Khởi tạo, Sinh khối, Va chạm)
 // =====================================================================
 void initBoard() {
-    // TODO: Khởi tạo bảng ban đầu
-    for (int i = 0 ; i < H ; i++)
-        for (int j = 0 ; j < W ; j++)
-            if (i == 0 || i == H-1 || j ==0 || j == W-1) board[i][j] = '#';
+    for (int i = 0; i < H; i++)
+        for (int j = 0; j < W; j++)
+            if (i == 0 || i == H - 1 || j == 0 || j == W - 1) board[i][j] = '#';
             else board[i][j] = ' ';
     isGameOver = false;
 }
 
 void spawnBlock() {
-    // TODO: Sinh khối ngẫu nhiên
     static bool seeded = false;
     if (!seeded) {
-        srand(time(0));
+        srand((unsigned int)time(0));
         seeded = true;
     }
 
@@ -95,399 +93,11 @@ void spawnBlock() {
 }
 
 bool canMove(int dx, int dy, const char shape[4][4]) {
-    // TODO: Kiểm tra vị trí xuất phát có hợp lệ không & Có va chạm với biên/khối khác không?
-    for (int i = 0; i < 4; i++ )
-        for (int j = 0; j < 4; j++ )
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++)
             if (shape[i][j] != ' ') {
                 int xt = x + j + dx;
                 int yt = y + i + dy;
 
                 // Kiểm tra va chạm 
-                if (xt < 1 || xt >= W - 1 ||
-                    yt < 1 || yt >= H - 1) {
-                    return false;
-                }
-                if (board[yt][xt] != ' ') {
-                    return false;
-                }
-            }
-            
-    return true;
-}
-
-// =====================================================================
-// KHU VỰC CODE CỦA HUÂN (Điều khiển: Di chuyển, Xoay, Chạm đáy)
-// =====================================================================
-void getRotatedShape(char nextShape[4][4]) {
-    // TODO: Tính hình dạng dự kiến
-    if (b == 1)  return;
-    for (int i = 0; i < 4; i++)
-        for (int j = 0; j < 4; j++)
-            nextShape[j][3 - i] = currentBlock[i][j];
-    if (!canMove(0, 0, nextShape))   return;
-    for (int i = 0; i < 4; i++)
-        for (int j = 0; j < 4; j++)
-            currentBlock[i][j] = nextShape[i][j];
-    return;
-}
-
-void hardDrop() {
-    // TODO: Dịch chuyển xuống vị trí thấp nhất
-    while (1)
-    {
-        if (!canMove(0, 1, currentBlock))
-            return;
-        ++y;
-    }
-}
-
-bool handlePlayerInput() {
-    // TODO: Player có nhấn phím không? -> Di chuyển hay Xoay hay Chạm đáy? Cập nhật hình dạng mới, tọa độ mới.
-    if (!kbhit())    return false;
-    int key = getch();
-    if(key == 224 || key == -32)
-    {   
-        key = getch();
-        switch (key)
-        {
-            //move left
-            case 75:    //left arrow
-                if (canMove(-1, 0, currentBlock)) --x;
-                break;
-            //move right
-            case 77:    //right arrow
-                if (canMove(1, 0, currentBlock)) ++x;
-                break;
-            //move down
-            case 80:    //down arrow
-                if (canMove(0, 1, currentBlock)) ++y;
-                break;
-            //rotate block
-            case 72:    //up arrow
-            {
-                char nextShape[4][4];
-                getRotatedShape(nextShape);
-                break;
-            }
-            default:
-                return false;
-        }
-        return true;
-    }
-    else
-    {
-        switch(key)
-        {
-            //move left
-            case 'a':
-            case 'A':
-                if (canMove(-1, 0, currentBlock)) --x;
-                break;
-            //move right
-            case 'd':
-            case 'D':
-                if (canMove(1, 0, currentBlock)) ++x;
-                break;
-            //move down
-            case 's':
-            case 'S':
-                if (canMove(0, 1, currentBlock)) ++y;
-                break;
-            //rotate block
-            case 'w':
-            case 'W':
-            {
-                char nextShape[4][4];
-                getRotatedShape(nextShape);
-                break;
-            }
-            //hard drop
-            case 32:    //space
-                hardDrop();
-                hardDropRequested = true;
-                break;
-            //exit game
-            case 'q':   
-            case 'Q':
-                isGameOver = true;
-                break;
-            default: 
-                return false;
-        }
-        return true;
-    }
-}
-
-// =====================================================================
-// KHU VUC CODE CUA KHANG (Co dinh khoi, Xoa hang day & Tinh diem Combo)
-// =====================================================================
-void block2Board() {
-    // Co dinh khoi hien tai (currentBlock) vao ma tran board
-    for (int i = 0; i < 4; i++) {
-        for (int j = 0; j < 4; j++) {
-            if (currentBlock[i][j] != ' ') {
-                if (y + i >= 1 && y + i < H - 1 && x + j >= 1 && x + j < W - 1) {
-                    board[y + i][x + j] = currentBlock[i][j];
-                }
-            }
-        }
-    }
-}
-
-void boardDelBlock() {
-    // Xoa khoi tam khoi bang truoc khi cap nhat toa do moi
-    for (int i = 0; i < 4; i++) {
-        for (int j = 0; j < 4; j++) {
-            if (currentBlock[i][j] != ' ') {
-                if (y + i >= 1 && y + i < H - 1 && x + j >= 1 && x + j < W - 1) {
-                    board[y + i][x + j] = ' ';
-                }
-            }
-        }
-    }
-}
-
-void removeLine() {
-    int linesCleared = 0; // Dem so hang xoa duoc trong 1 luot roi
-
-    // Quet tu day len dinh vung choi (bo qua tuong day H-1 va tuong noc 0)
-    for (int i = H - 2; i >= 1; i--) {
-        bool isFull = true;
-        
-        for (int j = 1; j < W - 1; j++) {
-            if (board[i][j] == ' ') {
-                isFull = false;
-                break;
-            }
-        }
-
-        if (isFull) {
-            linesCleared++;
-
-            // Don cac hang phia tren xuong
-            for (int ii = i; ii > 1; ii--) {
-                for (int jj = 1; jj < W - 1; jj++) {
-                    board[ii][jj] = board[ii - 1][jj];
-                }
-            }
-            
-            // Lam trong hang 1 de khong keo tuong noc (hang 0) xuong
-            for (int jj = 1; jj < W - 1; jj++) {
-                board[1][jj] = ' ';
-            }
-
-            i++; // Kiem tra lai hang i vua don xuong (truong hop an nhieu hang)
-            draw();
-            Sleep(200);
-        }
-    }
-
-    // --- TINH DIEM CO BAN & HE SO NHAN COMBO ---
-    if (linesCleared > 0) {
-        // 1. Tinh diem co ban theo so hang xoa cung luc
-        int basePoints = 0;
-        if (linesCleared == 1) basePoints = 100;
-        else if (linesCleared == 2) basePoints = 300;
-        else if (linesCleared == 3) basePoints = 500;
-        else if (linesCleared >= 4) basePoints = 800;
-
-        // 2. Tang chuoi combo va tinh he so nhan (1.0x, 1.5x, 2.0x, 2.5x, toi da 3.0x)
-        comboCount++;
-        double comboMultiplier = 1.0 + (comboCount * 0.5);
-        if (comboMultiplier > 3.0) comboMultiplier = 3.0;
-
-        // Cong diem da nhan he so vao tong diem
-        score += (int)(basePoints * comboMultiplier);
-    } else {
-        // Khong an duoc hang nao -> Reset chuoi combo
-        comboCount = -1;
-    }
-}
-// =====================================================================
-// KHU VUC CODE CUA KHANG (Co dinh khoi, Xoa hang day, Combo & Xep hang)
-// =====================================================================
-
-// ... (Giữ nguyên 3 hàm block2Board, boardDelBlock, removeLine của bạn) ...
-
-bool compareRecords(const PlayerRecord& a, const PlayerRecord& b) {
-    return a.score > b.score; // Sắp xếp điểm từ cao xuống thấp
-}
-
-void saveAndShowLeaderboard(int finalScore) {
-    vector<PlayerRecord> records;
-    const string FILENAME = "leaderboard.txt";
-
-    // 1. Đọc dữ liệu bảng xếp hạng cũ từ file (nếu file đã tồn tại)
-    ifstream inFile(FILENAME);
-    if (inFile.is_open()) {
-        PlayerRecord temp;
-        while (inFile >> temp.name >> temp.score) {
-            records.push_back(temp);
-        }
-        inFile.close();
-    }
-    while (_kbhit()) {
-        _getch();
-    }
-    // 2. Nhập tên người chơi hiện tại và thêm vào danh sách
-    string playerName;
-    cout << "\n====================================\n";
-    cout << "GAME OVER! Diem cua ban: " << finalScore << endl;
-    cout << "Nhap ten cua ban (viet lien khong dau): ";
-    cin >> playerName;
-
-    records.push_back({playerName, finalScore});
-
-    // 3. Sắp xếp giảm dần theo điểm và giữ lại Top 5
-    sort(records.begin(), records.end(), compareRecords);
-    if (records.size() > 5) {
-        records.resize(5);
-    }
-
-    // 4. Lưu danh sách Top 5 mới xuống file
-    ofstream outFile(FILENAME);
-    if (outFile.is_open()) {
-        for (const auto& rec : records) {
-            outFile << rec.name << " " << rec.score << "\n";
-        }
-        outFile.close();
-    }
-
-    // 5. Hiển thị bảng xếp hạng ra màn hình Console
-    cout << "\n--- BANG XEP HANG TOP 5 ---\n";
-    for (size_t i = 0; i < records.size(); i++) {
-        cout << i + 1 << ". " << records[i].name << " - " << records[i].score << " diem\n";
-    }
-    cout << "===========================\n";
-}
-// =====================================================================
-// KHU VỰC CODE CỦA ĐỨC (Hiển thị màn hình & Chống nháy)
-// =====================================================================
-void gotoXY(int col, int row) {
-    // TODO: Đưa con trỏ về tọa độ (col, row)
-}
-
-void hideCursor() {
-    // TODO: Ẩn con trỏ nhấp nháy trên Console
-}
-
-void draw() {
-    // TODO: Xử lý khối [Hiển thị màn hình] ở đầu Game Loop
-    system("cls");
-
-    for (int i = 0 ; i < H ; i++, cout<<endl)
-        for (int j = 0 ; j < W ; j++) cout<<board[i][j];
-}
-
-void drawGameOver() {
-    // TODO: Xử lý khối [Hiển thị] ở nhánh Game Over
-}
-
-// =====================================================================
-// KHU VỰC CODE CỦA KIỆT (Game Loop & Main Flow)
-// =====================================================================
-void runGameLoop() {
-    // TODO: Xử lý toàn bộ luồng hàm con (Game Loop). 
-
-    const DWORD FALL_INTERVAL = 500; // Thời gian tự động rơi: 500ms
-
-    // Sinh khối đầu tiên
-    spawnBlock();
-
-    if (isGameOver) {
-        drawGameOver();
-        return;
-    }
-
-    // Đưa khối đầu tiên lên board để hiển thị
-    block2Board();
-    draw();
-
-    DWORD lastFallTime = GetTickCount();
-
-    // Vòng lặp chính của trò chơi
-    while (!isGameOver) {
-
-        // Bước 1: Xóa khối đang rơi khỏi board
-        boardDelBlock();
-
-        // Bước 2: Nhận thao tác người chơi
-        hardDropRequested = false;
-        handlePlayerInput();
-
-        if (isGameOver) {
-            break;
-        }
-
-        bool lockBlock = false;
-
-        // Bước 3: Kiểm tra yêu cầu Hard Drop
-        if (hardDropRequested) {
-            lockBlock = true;
-        }
-        else {
-            // Bước 4: Kiểm tra thời gian tự động rơi
-            DWORD currentTime = GetTickCount();
-
-            if (currentTime - lastFallTime >= FALL_INTERVAL) {
-
-                if (canMove(0, 1, currentBlock)) {
-                    ++y;
-                }
-                else {
-                    lockBlock = true;
-                }
-
-                lastFallTime = currentTime;
-            }
-        }
-
-        // Bước 5: Xử lý khi khối cần cố định
-        if (lockBlock) {
-
-            // Cố định khối vào board
-            block2Board();
-
-            // Xóa hàng đầy và cập nhật điểm
-            removeLine();
-
-            // Sinh khối tiếp theo
-            spawnBlock();
-
-            // Reset thời gian rơi cho khối mới
-            lastFallTime = GetTickCount();
-
-            if (isGameOver) {
-                break;
-            }
-        }
-
-        // Bước 6: Cập nhật trạng thái board
-        block2Board();
-
-        // Bước 7: Hiển thị màn hình
-        draw();
-
-        // Giảm tải CPU
-        Sleep(10);
-    }
-
-    // Khi trò chơi kết thúc
-    drawGameOver();
-    saveAndShowLeaderboard(score);
-}
-
-int main() {
-    // TODO: Xử lý toàn bộ luồng chính từ (start) đến (End).
-
-    // Khởi tạo bảng trò chơi
-    initBoard();
-
-    // Ẩn con trỏ Console
-    hideCursor();
-
-    // Bắt đầu trò chơi
-    runGameLoop();
-
-    return 0;
-}
+                if (xt < 1 || xt >= W - 1 || yt < 1 || yt >= H - 1
