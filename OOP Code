@@ -278,43 +278,6 @@ public:
     }
 };
 
-// ============================================================================
-// 5. INPUT HANDLER: Doc phim khong chan (non-blocking) va goi ham cua Game
-// ============================================================================
-class InputHandler {
-private:
-    std::map<int, std::function<void()>> keyMap; // Anh xa ma phim -> ham xu ly
-
-public:
-    // Kiem tra co phim bam hay khong; phim mui ten tra ve 2 byte (0/224 + ma phim)
-    int readKey() {
-        if (!_kbhit()) return KEY_NONE;
-
-        int c = _getch();
-        if (c == 0 || c == 224) {
-            int ext = _getch();
-            if (ext == 72) return KEY_UP;
-            if (ext == 80) return KEY_DOWN;
-            if (ext == 75) return KEY_LEFT;
-            if (ext == 77) return KEY_RIGHT;
-            return KEY_NONE;
-        }
-        return c;
-    }
-
-    // Chuyen chu hoa thanh chu thuong va goi ham tuong ung trong keyMap
-    void handleKey(int key) {
-        if (key >= 'A' && key <= 'Z') {
-            key = key - 'A' + 'a';
-        }
-        if (keyMap.count(key)) {
-            keyMap[key]();
-        }
-    }
-
-    void bindActions(Game& game);
-};
-
 
 // ============================================================================
 // 8. HAM MAIN: Diem bat dau cua chuong trinh
