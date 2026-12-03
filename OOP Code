@@ -278,7 +278,7 @@ public:
     }
 };
 
-// ============================================================================
+
 // 3. PIECE GENERATOR: Sinh khoi ngau nhien theo thuat toan 7-bag
 // ============================================================================
 class PieceGenerator {
@@ -423,6 +423,238 @@ enum Key {
     KEY_RIGHT
 };
 
+// ============================================================================
+// 5. INPUT HANDLER: Doc phim khong chan (non-blocking) va goi ham cua Game
+// ============================================================================
+class InputHandler {
+private:
+    std::map<int, std::function<void()>> keyMap; // Anh xa ma phim -> ham xu ly
+
+public:
+    // Kiem tra co phim bam hay khong; phim mui ten tra ve 2 byte (0/224 + ma phim)
+    int readKey() {
+        if (!_kbhit()) return KEY_NONE;
+
+        int c = _getch();
+        if (c == 0 || c == 224) {
+            int ext = _getch();
+            if (ext == 72) return KEY_UP;
+            if (ext == 80) return KEY_DOWN;
+            if (ext == 75) return KEY_LEFT;
+            if (ext == 77) return KEY_RIGHT;
+            return KEY_NONE;
+        }
+        return c;
+    }
+
+    // Chuyen chu hoa thanh chu thuong va goi ham tuong ung trong keyMap
+    void handleKey(int key) {
+        if (key >= 'A' && key <= 'Z') {
+            key = key - 'A' + 'a';
+        }
+        if (keyMap.count(key)) {
+            keyMap[key]();
+        }
+    }
+
+    void bindActions(Game& game);
+};
+
+// ============================================================================
+// 6. RENDERER: Ve toan bo khung hinh vao bo dem (canvas) roi in 1 lan chong nhay
+// ============================================================================
+class Renderer {
+private:
+    static const int COLS = 68;
+    static const int ROWS = 26;
+    static const int BOARD_X = 16;
+    static const int BOARD_Y = 2;
+
+    struct Glyph {
+        char ch;
+        int color;
+    };
+
+    std::vector<std::vector<Glyph>> canvas; // Bo dem khung hinh trong RAM
+    HANDLE hOut;
+    DWORD oldMode = 0;
+
+    static const char* getAnsiColor(int color) {
+        static const char* colors[10] = {
+            "0", "36", "34", "38;5;208", "33", "32", "35", "31", "90", "1;37"
+        };
+        return colors[color];
+    }
+
+    void put(int x, int y, const std::string& text, int color = 0) {
+        for (size_t i = 0; i < text.size(); i++) {
+            int cx = x + (int)i;
+            if (cx >= 0 && cx < COLS && y >= 0 && y < ROWS) {
+                canvas[y][cx] = {text[i], color};
+            }
+        }
+    }
+
+    void putBoardCell(int bx, int by, const char* symbol, int color) {
+        if (by < 0) return;
+        put(BOARD_X + 1 + bx * 2, BOARD_Y + 1 + by, symbol, color);
+    }
+
+    int drawMini(const Tetromino& piece, int x, int y) {
+        int row = 0;
+        const Shape& s = piece.getShape();
+        for (size_t r = 0; r < s.size(); r++) {
+            bool hasBlock = false;
+            for (int v : s[r]) {
+                if (v != 0) {
+                    hasBlock = true;
+                    break;
+                }
+            }
+            if (!hasBlock) continue;
+
+            for (size_t c = 0; c < s[r].size(); c++) {
+                if (s[r][c] != 0) {
+                    put(x + (int)c * 2, y + row, "[]", (int)piece.getColor());
+                }
+            }
+            row++;
+        }
+        return row;
+    }
+
+public:
+    Renderer() {
+        SetConsoleOutputCP(CP_UTF8);
+        SetConsoleTitleA("TETRIS");
+
+        // Bat che do mau ANSI cho Windows Console
+        hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        if (hOut != INVALID_HANDLE_VALUE && GetConsoleMode(hOut, &oldMode)) {
+            SetConsoleMode(hOut, oldMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+        }
+
+        // Xoa sach man hinh va an con tro nhap nhay
+        std::fputs("\x1b[2J\x1b[?25l", stdout);
+        std::fflush(stdout);
+    }
+
+    ~Renderer() {
+        // Khi thoat game: hien lai con tro va tra lai trang thai Console ban dau
+        std::fputs("\x1b[0m\x1b[?25h\n", stdout);
+        std::fflush(stdout);
+        if (hOut != INVALID_HANDLE_VALUE) {
+            SetConsoleMode(hOut, oldMode);
+        }
+    }
+
+    // Buoc 1 cua moi khung hinh: xoa trang bo dem canvas
+    void beginFrame() {
+        canvas.assign(ROWS, std::vector<Glyph>(COLS, {' ', 0}));
+    }
+
+    // Buoc cuoi cua moi khung hinh: dua con tro ve goc (0,0) va in 1 chuoi duy nhat
+    void endFrame() {
+        std::string frame = "\x1b[H";
+        for (int r = 0; r < ROWS; r++) {
+            int currentColor = -1;
+            for (int c = 0; c < COLS; c++) {
+                Glyph g = canvas[r][c];
+                if (g.color != currentColor) {
+                    frame += "\x1b[0;";
+                    frame += getAnsiColor(g.color);
+                    frame += 'm';
+                    currentColor = g.color;
+                }
+                frame += g.ch;
+            }
+            frame += "\x1b[0m\n";
+        }
+        std::fputs(frame.c_str(), stdout);
+        std::fflush(stdout);
+    }
+
+    void drawBoard(const Board& board) {
+        put(BOARD_X + 8, 0, "TETRIS", 9);
+        std::string border = "+" + std::string(Board::WIDTH * 2, '-') + "+";
+        put(BOARD_X, BOARD_Y, border, 8);
+        put(BOARD_X, BOARD_Y + Board::HEIGHT + 1, border, 8);
+
+        for (int y = 0; y < Board::HEIGHT; y++) {
+            put(BOARD_X, BOARD_Y + 1 + y, "|", 8);
+            put(BOARD_X + 1 + Board::WIDTH * 2, BOARD_Y + 1 + y, "|", 8);
+            for (int x = 0; x < Board::WIDTH; x++) {
+                int cell = board.getCell(x, y);
+                if (cell != 0) {
+                    putBoardCell(x, y, "[]", cell);
+                } else {
+                    putBoardCell(x, y, " .", 8);
+                }
+            }
+        }
+    }
+
+    void drawPiece(const Tetromino& piece) {
+        for (const Cell& c : piece.getCells()) {
+            putBoardCell(c.x, c.y, "[]", (int)piece.getColor());
+        }
+    }
+
+    void drawGhostPiece(const Tetromino& ghost) {
+        for (const Cell& c : ghost.getCells()) {
+            putBoardCell(c.x, c.y, "()", (int)ghost.getColor());
+        }
+    }
+
+    void drawHold(const Tetromino* hold, bool canHold) {
+        put(3, 2, "HOLD", canHold ? 9 : 8);
+        if (hold != nullptr) {
+            drawMini(*hold, 3, 4);
+        }
+    }
+
+    void drawNextQueue(const std::vector<std::unique_ptr<Tetromino>>& nextList) {
+        int x = BOARD_X + Board::WIDTH * 2 + 5;
+        put(x, 2, "NEXT", 9);
+        int y = 4;
+        for (const auto& p : nextList) {
+            y += drawMini(*p, x, y) + 1;
+        }
+    }
+
+    void drawScore(const ScoreManager& s) {
+        int x = BOARD_X + Board::WIDTH * 2 + 5;
+        put(x, 13, "SCORE " + std::to_string(s.getScore()), 9);
+        put(x, 14, "LEVEL " + std::to_string(s.getLevel()));
+        put(x, 15, "LINES " + std::to_string(s.getTotalLines()));
+        put(x, 16, "BEST  " + std::to_string(s.getHighScore()), 8);
+
+        put(x, 18, "Trai/Phai : di chuyen", 8);
+        put(x, 19, "Len       : xoay", 8);
+        put(x, 20, "Xuong     : roi nhanh", 8);
+        put(x, 21, "Space     : tha ngay", 8);
+        put(x, 22, "C         : giu khoi", 8);
+        put(x, 23, "P pause   Q thoat", 8);
+    }
+
+    void drawMenu(int highScore) {
+        put(BOARD_X + 6, 7,  "T E T R I S", 9);
+        put(BOARD_X + 3, 10, "ENTER : bat dau choi");
+        put(BOARD_X + 3, 11, "Q     : thoat");
+        put(BOARD_X + 3, 14, "Diem cao nhat: " + std::to_string(highScore), 8);
+    }
+
+    void drawPaused() {
+        put(BOARD_X + 6, BOARD_Y + 10, "  TAM DUNG  ", 9);
+        put(BOARD_X + 5, BOARD_Y + 11, "P : tiep tuc", 8);
+    }
+
+    void drawGameOver(int score) {
+        put(BOARD_X + 5, BOARD_Y + 9,  "  GAME OVER  ", 7);
+        put(BOARD_X + 4, BOARD_Y + 10, "Diem: " + std::to_string(score), 9);
+        put(BOARD_X + 4, BOARD_Y + 11, "ENTER: choi lai", 8);
+    }
+};
 // ============================================================================
 // 8. HAM MAIN: Diem bat dau cua chuong trinh
 // ============================================================================
