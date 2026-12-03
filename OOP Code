@@ -278,6 +278,150 @@ public:
     }
 };
 
+// ============================================================================
+// 3. PIECE GENERATOR: Sinh khoi ngau nhien theo thuat toan 7-bag
+// ============================================================================
+class PieceGenerator {
+private:
+    std::deque<int> queue; // Hang doi luu thu tu cac khoi sap ra
+    std::mt19937 rng;
+
+    // Tron ngau nhien du 7 loai khoi roi day vao hang doi (tranh bi trung lien tuc)
+    void refillBag() {
+        std::vector<int> bag = {0, 1, 2, 3, 4, 5, 6};
+        std::shuffle(bag.begin(), bag.end(), rng);
+        for (int type : bag) {
+            queue.push_back(type);
+        }
+    }
+
+    void ensureSize(size_t n) {
+        while (queue.size() < n) {
+            refillBag();
+        }
+    }
+
+public:
+    PieceGenerator() : rng(std::random_device{}()) {}
+
+    static std::unique_ptr<Tetromino> create(int type) {
+        switch (type) {
+            case 0:  return std::make_unique<IPiece>();
+            case 1:  return std::make_unique<JPiece>();
+            case 2:  return std::make_unique<LPiece>();
+            case 3:  return std::make_unique<OPiece>();
+            case 4:  return std::make_unique<SPiece>();
+            case 5:  return std::make_unique<TPiece>();
+            default: return std::make_unique<ZPiece>();
+        }
+    }
+
+    // Lay khoi dau hang doi ra cho nguoi choi dieu khien
+    std::unique_ptr<Tetromino> next() {
+        ensureSize(8);
+        int type = queue.front();
+        queue.pop_front();
+        return create(type);
+    }
+
+    // Xem truoc n khoi tiep theo (hien thi o muc NEXT) ma khong xoa khoi hang doi
+    std::vector<std::unique_ptr<Tetromino>> peek(int n) {
+        ensureSize((size_t)n + 8);
+        std::vector<std::unique_ptr<Tetromino>> list;
+        for (int i = 0; i < n; i++) {
+            list.push_back(create(queue[i]));
+        }
+        return list;
+    }
+};
+
+// ============================================================================
+// 4. HIGH SCORE & SCORE MANAGER: Luu file diem cao, tinh diem va toc do roi
+// ============================================================================
+class HighScoreStorage {
+private:
+    std::string filePath;
+
+public:
+    HighScoreStorage(std::string path = "highscore.txt") : filePath(path) {}
+
+    int load() const {
+        std::ifstream fin(filePath);
+        int val = 0;
+        if (fin >> val) {
+            return val;
+        }
+        return 0;
+    }
+
+    void save(int score) const {
+        std::ofstream fout(filePath);
+        if (fout) {
+            fout << score;
+        }
+    }
+};
+
+class ScoreManager {
+private:
+    int score = 0;
+    int level = 1;
+    int totalLines = 0;
+    int highScore = 0;
+    HighScoreStorage storage;
+
+public:
+    ScoreManager() {
+        highScore = storage.load(); // Doc diem cao nhat ngay khi khoi tao game
+    }
+
+    void reset() {
+        score = 0;
+        level = 1;
+        totalLines = 0;
+    }
+
+    // Cong diem khi xoa 1/2/3/4 hang va tang level sau moi 10 hang
+    void addLineScore(int lines) {
+        int points[5] = {0, 100, 300, 500, 800};
+        if (lines < 1 || lines > 4) return;
+
+        score += points[lines] * level;
+        totalLines += lines;
+        level = totalLines / 10 + 1;
+    }
+
+    void addDropScore(int cells) {
+        score += cells;
+    }
+
+    // Thoi gian roi tu do (ms): level cang cao, khoi roi cang nhanh (toi da 80ms)
+    int getFallDelay() const {
+        return std::max(80, 800 - (level - 1) * 70);
+    }
+
+    void saveIfHighScore() {
+        if (score > highScore) {
+            highScore = score;
+            storage.save(highScore);
+        }
+    }
+
+    int getScore() const { return score; }
+    int getLevel() const { return level; }
+    int getTotalLines() const { return totalLines; }
+    int getHighScore() const { return highScore; }
+};
+
+class Game;
+
+enum Key {
+    KEY_NONE = -1,
+    KEY_UP = 1001,
+    KEY_DOWN,
+    KEY_LEFT,
+    KEY_RIGHT
+};
 
 // ============================================================================
 // 8. HAM MAIN: Diem bat dau cua chuong trinh
