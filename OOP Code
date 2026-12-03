@@ -654,7 +654,7 @@ public:
         put(BOARD_X + 4, BOARD_Y + 10, "Diem: " + std::to_string(score), 9);
         put(BOARD_X + 4, BOARD_Y + 11, "ENTER: choi lai", 8);
     }
-
+};
 // ============================================================================
 // 8. HAM MAIN: Diem bat dau cua chuong trinh
 // ============================================================================
