@@ -655,6 +655,264 @@ public:
         put(BOARD_X + 4, BOARD_Y + 11, "ENTER: choi lai", 8);
     }
 };
+class Game {
+private:
+    Board board;
+    ScoreManager score;
+    PieceGenerator generator;
+    InputHandler input;
+    Renderer renderer;
+
+    std::unique_ptr<Tetromino> current;              // Khoi dang roi
+    std::unique_ptr<Tetromino> hold;                 // Khoi dang giu (phim C)
+    std::vector<std::unique_ptr<Tetromino>> nextQueue; // 3 khoi tiep theo
+
+    bool canHold = true;
+    GameState state = GameState::MENU;
+    bool running = true;
+    std::chrono::steady_clock::time_point lastFall = std::chrono::steady_clock::now();
+
+    void placeAtSpawn() {
+        int startX = (Board::WIDTH - current->getSize()) / 2;
+        current->setPosition(startX, 0);
+    }
+
+    // Luong khi khoi cham day: Khoa vao bang -> Xoa hang day -> Cong diem -> Sinh khoi moi
+    void lockCurrent() {
+        board.lockPiece(*current);
+        int cleared = board.clearFullLines();
+        if (cleared > 0) {
+            score.addLineScore(cleared);
+        }
+        canHold = true;
+        spawnPiece();
+        lastFall = std::chrono::steady_clock::now();
+    }
+
+    // Tao ban sao cua khoi hien tai roi tha xuong het muc de lam bong mo (ghost)
+    std::unique_ptr<Tetromino> computeGhost() const {
+        auto ghost = current->copy();
+        while (true) {
+            ghost->move(0, 1);
+            if (!board.isValidPosition(*ghost)) {
+                ghost->move(0, -1);
+                break;
+            }
+        }
+        return ghost;
+    }
+
+    // Ve giao dien tuy theo trang thai hien tai (MENU / PLAYING / PAUSED / GAME_OVER)
+    void render() {
+        renderer.beginFrame();
+
+        if (state == GameState::MENU) {
+            renderer.drawMenu(score.getHighScore());
+        } else {
+            renderer.drawBoard(board);
+            if (current && state != GameState::GAME_OVER) {
+                renderer.drawGhostPiece(*computeGhost());
+                renderer.drawPiece(*current);
+            }
+            renderer.drawHold(hold.get(), canHold);
+            renderer.drawNextQueue(nextQueue);
+            renderer.drawScore(score);
+
+            if (state == GameState::PAUSED) {
+                renderer.drawPaused();
+            } else if (state == GameState::GAME_OVER) {
+                renderer.drawGameOver(score.getScore());
+            }
+        }
+
+        renderer.endFrame();
+    }
+
+public:
+    // Khoi tao Game: gan cac phim bam voi cac ham xu ly ben duoi
+    Game() {
+        input.bindActions(*this);
+    }
+
+    // Bat dau van moi: reset bang, diem, hang doi va sinh khoi dau tien
+    void start() {
+        board.reset();
+        score.reset();
+        generator = PieceGenerator();
+        hold.reset();
+        canHold = true;
+        state = GameState::PLAYING;
+        spawnPiece();
+        lastFall = std::chrono::steady_clock::now();
+    }
+
+    // Lay khoi moi tu generator; neu vi tri xuat hien bi de len khoi cu -> GAME OVER
+    void spawnPiece() {
+        current = generator.next();
+        placeAtSpawn();
+        nextQueue = generator.peek(3);
+
+        if (!board.isValidPosition(*current)) {
+            state = GameState::GAME_OVER;
+            score.saveIfHighScore();
+        }
+    }
+
+    // Logic roi tu do theo thoi gian (trong luc)
+    void update() {
+        if (state != GameState::PLAYING) return;
+
+        auto now = std::chrono::steady_clock::now();
+        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - lastFall).count();
+
+        if (elapsed >= score.getFallDelay()) {
+            if (!movePiece(0, 1)) {
+                lockCurrent(); // Khong roi xuong duoc nua -> khoa khoi
+            }
+            lastFall = now;
+        }
+    }
+
+    // Thu di chuyen -> kiem tra hop le -> neu va cham thi hoan tac
+    bool movePiece(int dx, int dy) {
+        if (state != GameState::PLAYING || !current) return false;
+
+        current->move(dx, dy);
+        if (board.isValidPosition(*current)) {
+            return true;
+        }
+        current->move(-dx, -dy);
+        return false;
+    }
+
+    void softDrop() {
+        if (movePiece(0, 1)) {
+            score.addDropScore(1);
+        }
+    }
+
+    // Xoay khoi kem co che day tuong (wall kick) khi sat mep bang
+    void rotatePiece() {
+        if (state != GameState::PLAYING || !current) return;
+
+        current->rotateClockwise();
+        int kicks[5] = {0, -1, 1, -2, 2};
+        for (int k : kicks) {
+            current->move(k, 0);
+            if (board.isValidPosition(*current)) {
+                return;
+            }
+            current->move(-k, 0);
+        }
+
+        // Khong xoay duoc o moi vi tri -> xoay them 3 lan de ve trang thai cu
+        for (int i = 0; i < 3; i++) {
+            current->rotateClockwise();
+        }
+    }
+
+    // Tha roi ngay lap tuc xuong day (phim Space)
+    void hardDrop() {
+        if (state != GameState::PLAYING || !current) return;
+
+        int cells = 0;
+        while (movePiece(0, 1)) {
+            cells++;
+        }
+        score.addDropScore(cells * 2);
+        lockCurrent();
+    }
+
+    // Cat khoi hien tai vao o HOLD hoac doi voi khoi dang giu (moi luot chi dung 1 lan)
+    void holdCurrentPiece() {
+        if (state != GameState::PLAYING || !current || !canHold) return;
+
+        auto stored = current->copy();
+        stored->initShape();
+
+        if (!hold) {
+            hold = std::move(stored);
+            current = generator.next();
+            nextQueue = generator.peek(3);
+        } else {
+            current = std::move(hold);
+            hold = std::move(stored);
+        }
+
+        placeAtSpawn();
+        canHold = false;
+
+        if (!board.isValidPosition(*current)) {
+            state = GameState::GAME_OVER;
+            score.saveIfHighScore();
+        }
+    }
+
+    void togglePause() {
+        if (state == GameState::PLAYING) {
+            state = GameState::PAUSED;
+        } else if (state == GameState::PAUSED) {
+            state = GameState::PLAYING;
+            lastFall = std::chrono::steady_clock::now();
+        }
+    }
+
+    void confirm() {
+        if (state == GameState::MENU || state == GameState::GAME_OVER) {
+            start();
+        }
+    }
+
+    void quit() {
+        score.saveIfHighScore();
+        running = false;
+    }
+
+    bool isGameOver() const {
+        return state == GameState::GAME_OVER;
+    }
+
+    // VONG LAP CHINH (GAME LOOP): Chay ~33 lan/giay cho den khi nguoi choi bam Q
+    void run() {
+        while (running) {
+            // Buoc 1: Doc va xu ly toan bo phim vua bam
+            int key;
+            while ((key = input.readKey()) != KEY_NONE) {
+                input.handleKey(key);
+            }
+
+            // Buoc 2: Cap nhat trang thai roi tu do
+            update();
+
+            // Buoc 3: Ve lai khung hinh ra man hinh Console
+            render();
+
+            // Nghi 30ms giua cac khung hinh de giam tai CPU
+            std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        }
+    }
+};
+
+// Gan danh sach phim bam voi cac ham dieu khien cua Game
+void InputHandler::bindActions(Game& game) {
+    keyMap[KEY_LEFT]  = [&game]() { game.movePiece(-1, 0); };
+    keyMap[KEY_RIGHT] = [&game]() { game.movePiece(1, 0); };
+    keyMap[KEY_UP]    = [&game]() { game.rotatePiece(); };
+    keyMap[KEY_DOWN]  = [&game]() { game.softDrop(); };
+
+    keyMap['a'] = keyMap[KEY_LEFT];
+    keyMap['d'] = keyMap[KEY_RIGHT];
+    keyMap['w'] = keyMap[KEY_UP];
+    keyMap['s'] = keyMap[KEY_DOWN];
+
+    keyMap[' ']  = [&game]() { game.hardDrop(); };
+    keyMap['c']  = [&game]() { game.holdCurrentPiece(); };
+    keyMap['p']  = [&game]() { game.togglePause(); };
+    keyMap['q']  = [&game]() { game.quit(); };
+    keyMap['\r'] = [&game]() { game.confirm(); };
+    keyMap['\n'] = [&game]() { game.confirm(); };
+}
+
 // ============================================================================
 // 8. HAM MAIN: Diem bat dau cua chuong trinh
 // ============================================================================
